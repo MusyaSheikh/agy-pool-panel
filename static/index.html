@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AGY Pool · Обзор</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <a href="#overview" class="brand"><i aria-hidden="true"></i>AGY Pool</a>
+        <nav aria-label="Разделы">
+          <a href="#overview">Обзор</a><a href="#accounts">Аккаунты</a
+          ><a href="#settings">Настройки</a>
+        </nav>
+        <div class="connection">
+          <span id="demo" hidden>Демо</span
+          ><span id="health">Подключение…</span>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <h1 id="title">Обзор пула</h1>
+        <button id="refresh"><b aria-hidden="true">↻</b> Обновить</button>
+      </div>
+      <p role="alert" id="error" hidden></p>
+      <section id="overview">
+        <div class="metrics">
+          <article class="card kpi apricot">
+            <div>
+              Генерации <span aria-hidden="true" class="metric-icon">▥</span>
+            </div>
+            <strong id="total">—</strong
+            ><small>За всё время по аккаунтам пула</small>
+          </article>
+          <article class="card kpi mint">
+            <div>
+              В работе <span aria-hidden="true" class="metric-icon">≋</span>
+            </div>
+            <strong id="inflight">—</strong
+            ><small>Генерации в обработке шлюзом</small>
+          </article>
+          <article class="card kpi lilac">
+            <div>
+              Аккаунты <span aria-hidden="true" class="metric-icon">◫</span>
+            </div>
+            <strong id="accountTotal">—</strong
+            ><small id="ready">Ожидание данных</small>
+          </article>
+        </div>
+        <div class="charts">
+          <article class="card chart">
+            <div class="cardhead">
+              <h2>Активность генераций</h2>
+              <label
+                ><span class="sr">Период графика</span
+                ><select id="period">
+                  <option value="240">4 часа</option>
+                  <option value="60">1 час</option>
+                  <option value="15">15 минут</option>
+                </select></label
+              >
+            </div>
+            <p class="chart-caption" id="activity">Ожидание данных</p>
+            <div class="plot">
+              <canvas
+                id="graph"
+                role="img"
+                aria-label="График генераций"
+              ></canvas>
+            </div>
+          </article>
+          <article class="card quotas">
+            <h2>Остаток квоты Gemini</h2>
+            <p class="muted">Среднее по известным окнам</p>
+            <div class="meter">
+              <div><span>5 часов</span><strong id="shortText">—</strong></div>
+              <progress
+                id="short"
+                max="100"
+                value="0"
+                aria-label="Квота на 5 часов"
+              ></progress>
+            </div>
+            <div class="meter weekly">
+              <div><span>Неделя</span><strong id="weekText">—</strong></div>
+              <progress
+                id="week"
+                max="100"
+                value="0"
+                aria-label="Квота на неделю"
+              ></progress>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="card accounts" id="accountSection">
+        <div class="cardhead">
+          <h2>Аккаунты <span class="count" id="rowsCount">—</span></h2>
+          <label id="filterWrap" hidden
+            ><span class="sr">Фильтр по статусу</span
+            ><select id="filter">
+              <option value="all">Все статусы</option>
+              <option value="ready">Готовы</option>
+              <option value="other">С ограничениями</option>
+            </select></label
+          >
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Аккаунт</th>
+                <th>Статус</th>
+                <th>Генерации</th>
+                <th>5 ч / Free</th>
+                <th>Неделя</th>
+                <th>Замер квоты</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="empty" hidden></p>
+      </section>
+      <section id="settings" hidden>
+        <div class="settings-grid">
+          <article class="card form">
+            <h2>Маршрутизация</h2>
+            <label for="strategy">Выбор аккаунта</label
+            ><select id="strategy">
+              <option value="max_quota">По доступной квоте</option>
+              <option value="least_used">По числу генераций</option>
+              <option value="round_robin">По кругу</option>
+            </select>
+            <p class="muted" id="strategyHint">
+              Применяется к новым запросам пула.
+            </p>
+            <button class="primary" id="save" disabled>
+              Сохранить стратегию
+            </button>
+            <p class="feedback" role="status" id="saved"></p>
+          </article>
+          <article class="card form">
+            <h2>Обновление панели</h2>
+            <label for="interval">Частота опроса</label
+            ><select id="interval">
+              <option value="0">Только вручную</option>
+              <option value="5">Каждые 5 секунд</option>
+              <option value="15">Каждые 15 секунд</option>
+              <option value="30">Каждые 30 секунд</option>
+            </select>
+            <p class="muted">Сохраняется в этом браузере.</p>
+          </article>
+          <article class="card form">
+            <h2>Подключение CLI</h2>
+            <p class="muted">
+              После установки agy-pool добавьте аккаунт и запустите Antigravity
+              через шлюз.
+            </p>
+            <pre>
+agy-pool login
+agy-pool run</pre
+            >
+            <p class="muted">Адрес Cloud Code</p>
+            <code>http://127.0.0.1:8899</code>
+            <details>
+              <summary>Для редактора с ACP</summary>
+              <p class="muted">
+                Запустите шлюз командой agy-pool start. В настройках ACP-агента
+                редактора укажите следующую команду.
+              </p>
+              <pre>agy acp --cloud_code_endpoint http://127.0.0.1:8899</pre>
+            </details>
+          </article>
+        </div>
+      </section>
+      <footer>
+        <span id="stamp">Ожидание снимка</span
+        ><span>AGY Pool <i>/</i> локальная панель</span>
+      </footer>
+    </main>
+  </body>
+</html>
