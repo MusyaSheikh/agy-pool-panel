@@ -106,7 +106,6 @@ a:hover {
   font: 12px var(--mono);
   white-space: nowrap;
 }
-.connection #demo,
 .count {
   background: #332b38;
   color: #cfbad7;
@@ -531,4 +530,30 @@ summary {
 summary:focus-visible {
   outline: 2px solid var(--apricot);
   outline-offset: 3px;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.accounts > .cardhead {
+  flex-wrap: wrap;
+}
+#loginStatus {
+  margin: 0 24px 16px;
+  color: var(--mint);
+}
+.doclink {
+  color: var(--apricot);
+  text-decoration: underline;
+}
+.steps {
+  padding-inline-start: 1.4em;
+  color: var(--dim);
+  font-size: 13px;
+}
+.steps li {
+  margin: 0.65em 0;
 }

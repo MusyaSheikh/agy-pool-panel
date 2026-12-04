@@ -8,9 +8,14 @@ import json
 import math
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import time
+from http.cookies import CookieError, SimpleCookie
+from urllib.parse import parse_qs, urlsplit
+
+from accounts import Login, LoginExpired
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -121,7 +126,9 @@ def snapshot(pool, live, now):
 
 
 def gateway():
-    conn = http.client.HTTPConnection("127.0.0.1", 8899, timeout=1)
+    conn = http.client.HTTPConnection(
+        os.environ.get("AGY_GATEWAY_HOST", "127.0.0.1"), 8899, timeout=1
+    )
     try:
         conn.request("GET", "/_agy_pool/health")
         response = conn.getresponse()
@@ -149,34 +156,6 @@ def gateway():
     return {"online": False, "inFlight": None}
 
 
-def demo_data(now, strategy):
-    ratios = [(0.84, 0.91), (0.62, 0.76), (0.38, 0.54), (0.91, 0.86)]
-    accounts = []
-    for i, (short, week) in enumerate(ratios, 1):
-        accounts.append(
-            {
-                "id": f"acc_{i}",
-                "gen_count": [1420, 940, 720, 468][i - 1],
-                "last_quota": {
-                    "gemini_5h": {"fraction": short},
-                    "gemini_weekly": {"fraction": week},
-                    "updated_at": int(now) - i * 8,
-                },
-            }
-        )
-    accounts[-1]["rate_limited_until"] = now + 240
-    events = []
-    for i in range(96):
-        count = round(3 + 2.4 * math.sin(i * 0.37) + 1.8 * math.sin(i * 0.79))
-        events.extend(int(now) - (96 - i) * 150 + j * 15 for j in range(max(0, count)))
-    return {
-        "accounts": accounts,
-        "generation_events": events,
-        "active_account_id": "acc_1",
-        "strategy": strategy,
-    }
-
-
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body, mime="application/json"):
         if mime == "application/json":
@@ -199,9 +178,52 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
+    def log_request(self, code="-", size="-"):
+        # The OAuth callback query contains a single-use code.
+        self.log_message("%s %s %s", self.command, self.path.split("?", 1)[0], code)
+
+    def callback_url(self):
+        return "http://" + self.headers["Host"] + "/auth/callback"
+
+    def finish_login(self):
+        cookies = SimpleCookie()
+        result = "failed"
+        try:
+            cookies.load(self.headers.get("Cookie", ""))
+            session = cookies.get("pool_login")
+            if not self.server.login or session is None:
+                raise LoginExpired()
+            params = parse_qs(urlsplit(self.path).query, max_num_fields=20)
+            result = self.server.login.complete(
+                params, session.value, self.callback_url()
+            )
+        except LoginExpired:
+            result = "expired"
+        except (
+            CookieError,
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            http.client.HTTPException,
+        ):
+            pass
+        self.send_response(303)
+        self.send_header("Location", "/#accounts/" + result)
+        if result != "expired":
+            self.send_header(
+                "Set-Cookie",
+                "pool_login=; Max-Age=0; Path=/auth/callback; HttpOnly; SameSite=Lax",
+            )
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def do_GET(self):
         if not self.valid_host():
             return self.reply(403, {"error": "Недопустимый адрес."})
+        if self.path.split("?", 1)[0] == "/auth/callback":
+            return self.finish_login()
         if self.path in FILES:
             name, mime = FILES[self.path]
             return self.reply(200, (STATIC / name).read_bytes(), mime)
@@ -209,20 +231,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "Страница не найдена."})
         now = time.time()
         try:
-            if self.server.demo:
-                pool = demo_data(now, self.server.strategy)
-                live = {"online": True, "inFlight": 2}
-            else:
-                try:
-                    pool = json.loads(self.server.state_file.read_bytes())
-                except FileNotFoundError:
-                    pool = {"accounts": []}
-                live = gateway()
-            data = snapshot(pool, live, now)
-            data.update(
-                demo=self.server.demo,
-                editable=bool(self.server.binary or self.server.demo),
-            )
+            try:
+                pool = json.loads(self.server.state_file.read_bytes())
+            except FileNotFoundError:
+                pool = {"accounts": []}
+            data = snapshot(pool, gateway(), now)
+            data["editable"] = bool(self.server.binary)
             return self.reply(200, data)
         except (ValueError, TypeError, AttributeError, OSError):
             return self.reply(
@@ -237,6 +251,32 @@ class Handler(BaseHTTPRequestHandler):
             "Origin"
         ) != "http://" + self.headers.get("Host", ""):
             return self.reply(403, {"error": "Недопустимый источник."})
+        if self.path == "/api/accounts/login":
+            if not self.server.login:
+                return self.reply(
+                    503,
+                    {
+                        "error": "Для входа запустите комплект Docker или установите agy-pool."
+                    },
+                )
+            try:
+                cookie, url = self.server.login.begin(self.callback_url())
+            except RuntimeError:
+                return self.reply(
+                    429, {"error": "Слишком много попыток входа. Повторите позже."}
+                )
+            self.send_response(200)
+            self.send_header(
+                "Set-Cookie",
+                f"pool_login={cookie}; HttpOnly; SameSite=Lax; Path=/auth/callback; Max-Age=600",
+            )
+            body = json.dumps({"url": url}).encode()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path != "/api/strategy":
             return self.reply(404, {"error": "Адрес не найден."})
         try:
@@ -255,9 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError()
         except (TypeError, ValueError):
             return self.reply(400, {"error": "Недопустимая стратегия."})
-        if self.server.demo:
-            self.server.strategy = data["strategy"]
-        elif not self.server.binary:
+        if not self.server.binary:
             return self.reply(
                 503, {"error": "Установите agy-pool и перезапустите панель."}
             )
@@ -280,15 +318,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--demo", action="store_true", help="Use synthetic data in memory"
-    )
     parser.add_argument("--port", type=int, default=8787)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.demo = args.demo
-        server.strategy = "max_quota"
+    with ThreadingHTTPServer(
+        (os.environ.get("AGY_PANEL_BIND", "127.0.0.1"), args.port), Handler
+    ) as server:
         server.binary = shutil.which("agy-pool")
+        server.login = Login(runpy.run_path(server.binary)) if server.binary else None
         folder = Path(os.environ.get("AGY_GEMINI_DIR") or "~/.gemini").expanduser()
         server.state_file = folder / "agy-pool-accounts.json"
         print(f"AGY Pool · http://127.0.0.1:{server.server_port}", flush=True)

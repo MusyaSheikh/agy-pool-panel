@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!panel.py
+!accounts.py
+!static
+!static/**
+!docker
+!docker/gateway.py
+!docker/upstream-LICENSE

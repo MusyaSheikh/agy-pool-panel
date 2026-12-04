@@ -26,8 +26,51 @@ let state,
   saving = false,
   dirty = false;
 
+const loginMessages = {
+  added: "Аккаунт добавлен. Пул запрашивает квоты.",
+  updated: "Вход обновлён для существующего аккаунта.",
+  cancelled: "Вы отменили вход в Google.",
+  failed: "Не удалось завершить вход. Попробуйте снова.",
+  expired: "Ссылка для входа устарела. Начните вход заново.",
+};
+let loginStarting = false;
+function loginMessage(text) {
+  $("loginStatus").textContent = text;
+  $("loginStatus").hidden = false;
+}
+$("addAccount").onclick = async () => {
+  if (loginStarting) return;
+  loginStarting = true;
+  $("addAccount").disabled = true;
+  loginMessage("Открываем страницу входа Google…");
+  try {
+    const response = await fetch("/api/accounts/login", { method: "POST" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    location.assign(result.url);
+  } catch (e) {
+    loginStarting = false;
+    $("addAccount").disabled = !state?.editable;
+    loginMessage(e.message || "Не удалось начать вход.");
+  }
+};
+window.addEventListener("pageshow", () => {
+  if (loginStarting) {
+    loginStarting = false;
+    $("loginStatus").hidden = true;
+    refresh();
+  }
+});
+
 function navigate() {
-  const name = location.hash.slice(1);
+  const [name, result] = location.hash.slice(1).split("/");
+  if (
+    name === "accounts" &&
+    Object.prototype.hasOwnProperty.call(loginMessages, result)
+  ) {
+    loginMessage(loginMessages[result]);
+    history.replaceState(null, "", "#accounts");
+  }
   view = Object.prototype.hasOwnProperty.call(titles, name) ? name : "overview";
   $("title").textContent = titles[view];
   document.title = "AGY Pool · " + titles[view];
@@ -88,7 +131,9 @@ function table() {
   $("empty").hidden = !!rows.length;
   $("empty").textContent = state.accounts.length
     ? "Нет аккаунтов с таким статусом."
-    : "Пул пуст. Чтобы добавить аккаунт, выполните agy-pool login в терминале.";
+    : state.editable
+      ? "Добавьте первый Google-аккаунт для работы с пулом."
+      : "Для добавления аккаунта запустите комплект Docker или установите agy-pool.";
 }
 
 function draw() {
@@ -167,8 +212,8 @@ function controls() {
 }
 
 function render() {
-  const { accounts, gateway, demo, strategy, editable } = state;
-  $("demo").hidden = !demo;
+  const { accounts, gateway, strategy, editable } = state;
+  $("addAccount").disabled = !editable || loginStarting;
   $("health").textContent = gateway.online ? "Шлюз онлайн" : "Шлюз офлайн";
   $("health").className = gateway.online ? "online" : "offline";
   $("total").textContent = fmt.format(
@@ -191,11 +236,9 @@ function render() {
     $(key + "Text").textContent = percent(avg);
   }
   if (!dirty && !saving) $("strategy").value = strategy || "";
-  $("strategyHint").textContent = demo
-    ? "Деморежим. Изменения действуют до перезапуска панели."
-    : editable
-      ? "Применяется к новым запросам пула."
-      : "Для записи установите agy-pool в PATH и перезапустите панель.";
+  $("strategyHint").textContent = editable
+    ? "Применяется к новым запросам пула."
+    : "Для записи установите agy-pool в PATH и перезапустите панель.";
   controls();
   table();
   draw();
@@ -248,9 +291,7 @@ $("save").onclick = async () => {
     if (!response.ok) throw new Error((await response.json()).error);
     dirty = false;
     state.strategy = strategy;
-    $("saved").textContent = state.demo
-      ? "Сохранено в деморежиме."
-      : "Стратегия сохранена в agy-pool.";
+    $("saved").textContent = "Стратегия сохранена в agy-pool.";
     await refresh();
   } catch (e) {
     $("saved").textContent = e.message || "Не удалось сохранить.";

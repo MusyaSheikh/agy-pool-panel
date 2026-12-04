@@ -16,8 +16,7 @@
           ><a href="#settings">Настройки</a>
         </nav>
         <div class="connection">
-          <span id="demo" hidden>Демо</span
-          ><span id="health">Подключение…</span>
+          <span id="health">Подключение…</span>
         </div>
       </div>
     </header>
@@ -100,15 +99,21 @@
       <section class="card accounts" id="accountSection">
         <div class="cardhead">
           <h2>Аккаунты <span class="count" id="rowsCount">—</span></h2>
-          <label id="filterWrap" hidden
-            ><span class="sr">Фильтр по статусу</span
-            ><select id="filter">
-              <option value="all">Все статусы</option>
-              <option value="ready">Готовы</option>
-              <option value="other">С ограничениями</option>
-            </select></label
-          >
+          <div class="account-actions">
+            <label id="filterWrap" hidden
+              ><span class="sr">Фильтр по статусу</span
+              ><select id="filter">
+                <option value="all">Все статусы</option>
+                <option value="ready">Готовы</option>
+                <option value="other">С ограничениями</option>
+              </select></label
+            >
+            <button type="button" class="primary" id="addAccount" disabled>
+              Добавить аккаунт
+            </button>
+          </div>
         </div>
+        <p id="loginStatus" role="status" hidden></p>
         <div class="scroll">
           <table>
             <thead>
@@ -156,24 +161,66 @@
             <p class="muted">Сохраняется в этом браузере.</p>
           </article>
           <article class="card form">
-            <h2>Подключение CLI</h2>
-            <p class="muted">
-              После установки agy-pool добавьте аккаунт и запустите Antigravity
-              через шлюз.
-            </p>
-            <pre>
-agy-pool login
-agy-pool run</pre
-            >
-            <p class="muted">Адрес Cloud Code</p>
+            <h2>Подключение приложения</h2>
+            <p class="muted">Шлюз Cloud Code для совместимого клиента</p>
             <code>http://127.0.0.1:8899</code>
-            <details>
-              <summary>Для редактора с ACP</summary>
+            <details open>
+              <summary>Antigravity для Windows</summary>
+              <ol class="steps">
+                <li>Запустите Docker Desktop в режиме Linux-контейнеров.</li>
+                <li>
+                  Распакуйте проект и дважды нажмите <code>start.cmd</code>.
+                  Дождитесь статуса «Шлюз онлайн».
+                </li>
+                <li>
+                  Откройте <a class="doclink" href="#accounts">Аккаунты</a>,
+                  нажмите «Добавить аккаунт» и подтвердите вход в Google.
+                </li>
+              </ol>
               <p class="muted">
-                Запустите шлюз командой agy-pool start. В настройках ACP-агента
-                редактора укажите следующую команду.
+                <strong>Встроенный чат Antigravity Desktop.</strong> Версия
+                2.38.0 для Windows при запуске передаёт серверу адрес Google.
+                Штатный способ переключить этот чат на пул не подтверждён.
               </p>
-              <pre>agy acp --cloud_code_endpoint http://127.0.0.1:8899</pre>
+            </details>
+            <details>
+              <summary>Графический чат через Zed</summary>
+              <ol class="steps">
+                <li>
+                  Установите Zed и Antigravity CLI. Войдите в CLI один раз на
+                  этом компьютере.
+                </li>
+                <li>
+                  В Zed откройте палитру команд и выберите
+                  <b>zed: open settings file</b>. Добавьте запись в
+                  <code>agent_servers</code>.
+                </li>
+              </ol>
+              <pre>
+{
+  "agent_servers": {
+    "Antigravity Pool": {
+      "type": "custom",
+      "command": "agy",
+      "args": [
+        "acp",
+        "--cloud_code_endpoint",
+        "http://127.0.0.1:8899"
+      ]
+    }
+  }
+}</pre
+              >
+              <p class="muted">
+                Если Zed не видит agy, узнайте путь командой PowerShell
+                <code>(Get-Command agy).Source</code> и укажите его в command с
+                обычными косыми чертами.
+              </p>
+              <p class="muted">
+                Откройте Agent Panel → + → External Agents → Antigravity Pool.
+                Отправьте сообщение и проверьте рост счётчика генераций в
+                обзоре. Этот чат работает в окне Zed.
+              </p>
             </details>
           </article>
         </div>
